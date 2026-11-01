@@ -24,7 +24,7 @@ const TAB_PERM_MAP: Record<Tab, PermissionModule> = {
   development: 'capex',
 };
 
-const LEDGER_KINDS: LedgerKind[] = ['Capital', 'Retail Shop Transfer', 'Bank Loan', 'Shop Credit - Materials', 'Shop Credit - Cash Funding', 'Owner Equity Return'];
+const LEDGER_KINDS: LedgerKind[] = ['Capital', 'Retail Shop Transfer', 'Bank Loan', 'Shop Credit - Materials', 'Shop Credit - Cash Funding', 'Best Seeds - Patola Crop Loan', 'Land Purchase Contribution (Pending)', 'Owner Equity Return'];
 
 const UNRESOLVED_SHOP_CREDIT_KINDS = ['Shop Credit', 'Agri Inpurt by shop lone'];
 
@@ -52,6 +52,8 @@ export function FinanceModule() {
   const shop = ledgerBalance(data, 'Retail Shop Transfer');
   const drawings = ledgerBalance(data, 'Owner Equity Return').out;
   const sc = shopCreditBalances(data);
+  const patolaLoan = ledgerBalance(data, 'Best Seeds - Patola Crop Loan');
+  const landContrib = ledgerBalance(data, 'Land Purchase Contribution (Pending)');
   const unresolvedEntries = data.ledger.filter((l) => UNRESOLVED_SHOP_CREDIT_KINDS.includes(l.kind));
 
   const doDelete = () => {
@@ -75,6 +77,8 @@ export function FinanceModule() {
         <Stat label="Bank loan outstanding" value={LKR(loan.net)} sub={`Received ${LKR(loan.in)} · Paid ${LKR(loan.out)}`} tone="red" icon={<Landmark size={18} />} />
         <Stat label="Shop Credit — Materials" value={LKR(sc.materials.net)} sub={`In ${LKR(sc.materials.in)} · Out ${LKR(sc.materials.out)}`} tone="blue" icon={<Store size={18} />} />
         <Stat label="Shop Credit — Cash Funding" value={LKR(sc.cashFunding.net)} sub={`In ${LKR(sc.cashFunding.in)} · Out ${LKR(sc.cashFunding.out)}`} tone="yellow" icon={<UserCog size={18} />} />
+        <Stat label="Best Seeds — Patola Loan" value={LKR(patolaLoan.net)} sub={`Received ${LKR(patolaLoan.in)} · Repaid ${LKR(patolaLoan.out)}`} tone="blue" icon={<Store size={18} />} />
+        <Stat label="Land Purchase Contribution" value={LKR(landContrib.net)} sub="Pending treatment" tone="neutral" icon={<Wallet size={18} />} />
       </div>
 
       {/* Shop Credit reconciliation banner */}
@@ -111,7 +115,7 @@ export function FinanceModule() {
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {LEDGER_KINDS.map((k) => {
           const b = ledgerBalance(data, k);
-          const icons: Record<string, React.ReactNode> = { Capital: <Wallet size={18} />, 'Retail Shop Transfer': <Store size={18} />, 'Bank Loan': <Landmark size={18} />, 'Shop Credit - Materials': <Store size={18} />, 'Shop Credit - Cash Funding': <UserCog size={18} />, 'Owner Equity Return': <UserCog size={18} /> };
+          const icons: Record<string, React.ReactNode> = { Capital: <Wallet size={18} />, 'Retail Shop Transfer': <Store size={18} />, 'Bank Loan': <Landmark size={18} />, 'Shop Credit - Materials': <Store size={18} />, 'Shop Credit - Cash Funding': <UserCog size={18} />, 'Best Seeds - Patola Crop Loan': <Store size={18} />, 'Land Purchase Contribution (Pending)': <Wallet size={18} />, 'Owner Equity Return': <UserCog size={18} /> };
           return (
             <Card key={k} className="p-4">
               <div className="flex items-center justify-between">

@@ -72,6 +72,8 @@ const ALL_REPORTS: ReportDef[] = [
       let data = d;
       if (f.year) data = filterByYear(d, f.year);
       const sc = shopCreditBalances(data);
+      const patolaLoan = ledgerBalance(data, 'Best Seeds - Patola Crop Loan');
+      const landContrib = ledgerBalance(data, 'Land Purchase Contribution (Pending)');
       return [
         { Account: 'Capital', In: ledgerBalance(data, 'Capital').in, Out: ledgerBalance(data, 'Capital').out, Balance: ledgerBalance(data, 'Capital').net, Status: '' },
         { Account: 'Retail Shop Transfer', In: ledgerBalance(data, 'Retail Shop Transfer').in, Out: ledgerBalance(data, 'Retail Shop Transfer').out, Balance: ledgerBalance(data, 'Retail Shop Transfer').net, Status: '' },
@@ -79,6 +81,8 @@ const ALL_REPORTS: ReportDef[] = [
         { Account: 'Shop Credit - Materials', In: sc.materials.in, Out: sc.materials.out, Balance: sc.materials.net, Status: '' },
         { Account: 'Shop Credit - Cash Funding', In: sc.cashFunding.in, Out: sc.cashFunding.out, Balance: sc.cashFunding.net, Status: '' },
         { Account: 'Shop Credit (combined)', In: sc.materials.in + sc.cashFunding.in, Out: sc.materials.out + sc.cashFunding.out, Balance: sc.combined, Status: 'Sub-accounts only' },
+        { Account: 'Best Seeds - Patola Crop Loan', In: patolaLoan.in, Out: patolaLoan.out, Balance: patolaLoan.net, Status: 'Crop-specific' },
+        { Account: 'Land Purchase Contribution (Pending)', In: landContrib.in, Out: landContrib.out, Balance: landContrib.net, Status: 'Pending treatment' },
         ...sc.unresolved.map((e) => ({ Account: `${e.kind} (unresolved)`, In: e.amount, Out: 0, Balance: e.amount, Status: 'Unresolved' })),
         { Account: 'Owner Equity Return', In: ledgerBalance(data, 'Owner Equity Return').in, Out: ledgerBalance(data, 'Owner Equity Return').out, Balance: ledgerBalance(data, 'Owner Equity Return').net, Status: '' },
       ];

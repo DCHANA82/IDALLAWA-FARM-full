@@ -75,10 +75,19 @@ export function askAssistant(data: AppData, query: string): AIContext {
     const cap = ledgerBalance(data, 'Capital');
     const loan = ledgerBalance(data, 'Bank Loan');
     const shop = ledgerBalance(data, 'Retail Shop Transfer');
+    const patolaLoan = ledgerBalance(data, 'Best Seeds - Patola Crop Loan');
+    const landContrib = ledgerBalance(data, 'Land Purchase Contribution (Pending)');
     return {
       data,
-      answer: `Capital injected: ${LKR(cap.in)} (drawings ${LKR(ledgerBalance(data, 'Owner Equity Return').out)}). Bank loan: received ${LKR(loan.in)}, repaid ${LKR(loan.out)}, outstanding ${LKR(loan.net)}. Retail shop transfers: ${LKR(shop.in)}.`,
-      report: { title: 'Funding & liabilities summary', rows: [{ Account: 'Owner capital', In: cap.in, Out: 0, Balance: cap.in }, { Account: 'Bank loan', In: loan.in, Out: loan.out, Balance: loan.net }, { Account: 'Retail shop transfers', In: shop.in, Out: 0, Balance: shop.in }, { Account: 'Owner drawings', In: 0, Out: ledgerBalance(data, 'Owner Equity Return').out, Balance: -ledgerBalance(data, 'Owner Equity Return').out }] },
+      answer: `Capital injected: ${LKR(cap.in)} (drawings ${LKR(ledgerBalance(data, 'Owner Equity Return').out)}). Bank loan: received ${LKR(loan.in)}, repaid ${LKR(loan.out)}, outstanding ${LKR(loan.net)}. Retail shop transfers: ${LKR(shop.in)}. Best Seeds Patola crop loan: ${LKR(patolaLoan.net)}. Land purchase contribution (pending treatment): ${LKR(landContrib.net)}.`,
+      report: { title: 'Funding & liabilities summary', rows: [
+        { Account: 'Owner capital', In: cap.in, Out: 0, Balance: cap.in },
+        { Account: 'Bank loan', In: loan.in, Out: loan.out, Balance: loan.net },
+        { Account: 'Retail shop transfers', In: shop.in, Out: 0, Balance: shop.in },
+        { Account: 'Best Seeds - Patola Crop Loan', In: patolaLoan.in, Out: patolaLoan.out, Balance: patolaLoan.net },
+        { Account: 'Land Purchase Contribution (Pending)', In: landContrib.in, Out: landContrib.out, Balance: landContrib.net },
+        { Account: 'Owner drawings', In: 0, Out: ledgerBalance(data, 'Owner Equity Return').out, Balance: -ledgerBalance(data, 'Owner Equity Return').out },
+      ] },
     };
   }
 
