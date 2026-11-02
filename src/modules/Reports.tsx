@@ -67,7 +67,7 @@ const ALL_REPORTS: ReportDef[] = [
   },
   {
     key: 'ledger', title: 'Funding & Liabilities', desc: 'Capital, loans, shop credit sub-accounts', icon: <BookOpen size={18} />,
-    columns: [{ key: 'Account', header: 'Account' }, { key: 'In', header: 'In' }, { key: 'Out', header: 'Out' }, { key: 'Balance', header: 'Balance' }, { key: 'Status', header: 'Status' }],
+    columns: [{ key: 'Account', header: 'Account' }, { key: 'Received', header: 'Received' }, { key: 'Repaid', header: 'Repaid' }, { key: 'Outstanding', header: 'Outstanding' }, { key: 'Status', header: 'Status' }],
     getRows: (d, f) => {
       let data = d;
       if (f.year) data = filterByYear(d, f.year);
@@ -75,16 +75,16 @@ const ALL_REPORTS: ReportDef[] = [
       const patolaLoan = ledgerBalance(data, 'Best Seeds - Patola Crop Loan');
       const landContrib = ledgerBalance(data, 'Land Purchase Contribution (Pending)');
       return [
-        { Account: 'Capital', In: ledgerBalance(data, 'Capital').in, Out: ledgerBalance(data, 'Capital').out, Balance: ledgerBalance(data, 'Capital').net, Status: '' },
-        { Account: 'Retail Shop Transfer', In: ledgerBalance(data, 'Retail Shop Transfer').in, Out: ledgerBalance(data, 'Retail Shop Transfer').out, Balance: ledgerBalance(data, 'Retail Shop Transfer').net, Status: '' },
-        { Account: 'Bank Loan', In: ledgerBalance(data, 'Bank Loan').in, Out: ledgerBalance(data, 'Bank Loan').out, Balance: ledgerBalance(data, 'Bank Loan').net, Status: '' },
-        { Account: 'Shop Credit - Materials', In: sc.materials.in, Out: sc.materials.out, Balance: sc.materials.net, Status: '' },
-        { Account: 'Shop Credit - Cash Funding', In: sc.cashFunding.in, Out: sc.cashFunding.out, Balance: sc.cashFunding.net, Status: '' },
-        { Account: 'Shop Credit (combined)', In: sc.materials.in + sc.cashFunding.in, Out: sc.materials.out + sc.cashFunding.out, Balance: sc.combined, Status: 'Sub-accounts only' },
-        { Account: 'Best Seeds - Patola Crop Loan', In: patolaLoan.in, Out: patolaLoan.out, Balance: patolaLoan.net, Status: 'Crop-specific' },
-        { Account: 'Land Purchase Contribution (Pending)', In: landContrib.in, Out: landContrib.out, Balance: landContrib.net, Status: 'Pending treatment' },
-        ...sc.unresolved.map((e) => ({ Account: `${e.kind} (unresolved)`, In: e.amount, Out: 0, Balance: e.amount, Status: 'Unresolved' })),
-        { Account: 'Owner Equity Return', In: ledgerBalance(data, 'Owner Equity Return').in, Out: ledgerBalance(data, 'Owner Equity Return').out, Balance: ledgerBalance(data, 'Owner Equity Return').net, Status: '' },
+        { Account: 'Capital', Received: ledgerBalance(data, 'Capital').in, Repaid: ledgerBalance(data, 'Capital').out, Outstanding: ledgerBalance(data, 'Capital').net, Status: '' },
+        { Account: 'Retail Shop Transfer', Received: ledgerBalance(data, 'Retail Shop Transfer').in, Repaid: ledgerBalance(data, 'Retail Shop Transfer').out, Outstanding: ledgerBalance(data, 'Retail Shop Transfer').net, Status: '' },
+        { Account: 'Bank Loan', Received: ledgerBalance(data, 'Bank Loan').in, Repaid: ledgerBalance(data, 'Bank Loan').out, Outstanding: ledgerBalance(data, 'Bank Loan').net, Status: '' },
+        { Account: 'Shop Credit - Materials', Received: sc.materials.in, Repaid: sc.materials.out, Outstanding: sc.materials.net, Status: '' },
+        { Account: 'Shop Credit - Cash Funding', Received: sc.cashFunding.in, Repaid: sc.cashFunding.out, Outstanding: sc.cashFunding.net, Status: '' },
+        { Account: 'Shop Credit (combined)', Received: sc.materials.in + sc.cashFunding.in, Repaid: sc.materials.out + sc.cashFunding.out, Outstanding: sc.combined, Status: 'Sub-accounts only' },
+        { Account: 'Best Seeds - Patola Crop Loan', Received: patolaLoan.in, Repaid: patolaLoan.out, Outstanding: patolaLoan.net, Status: 'Crop-specific' },
+        { Account: 'Land Purchase Contribution (Pending)', Received: landContrib.in, Repaid: landContrib.out, Outstanding: landContrib.net, Status: 'Pending treatment' },
+        ...sc.unresolved.map((e) => ({ Account: `${e.kind} (unresolved)`, Received: e.amount, Repaid: 0, Outstanding: e.amount, Status: 'Unresolved' })),
+        { Account: 'Owner Equity Return', Received: ledgerBalance(data, 'Owner Equity Return').in, Repaid: ledgerBalance(data, 'Owner Equity Return').out, Outstanding: ledgerBalance(data, 'Owner Equity Return').net, Status: '' },
       ];
     },
   },

@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { Plus, BookOpen, Printer, Download, Wallet, Landmark, Store, UserCog, ArrowDownLeft, ArrowUpRight, Hammer, Pencil, Trash2, AlertTriangle } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Plus, BookOpen, Printer, Download, Wallet, Landmark, Store, UserCog, ArrowDownLeft, ArrowUpRight, Hammer, Pencil, Trash2, AlertTriangle, RotateCcw, History } from 'lucide-react';
 import { useStore, newId, upsertRow } from '@/lib/store';
 import { useAuth } from '@/lib/auth';
 import { LKR, fmtDate, todayISO } from '@/lib/format';
-import { ledgerBalance, shopCreditBalances } from '@/lib/calc';
+import { ledgerBalance, shopCreditBalances, repaymentHistory, repayableBalance, totalRepaid, shopCreditRepaidTotal, REPAYABLE_ACCOUNTS, type RepayableAccount } from '@/lib/calc';
 import { Card, Button, Badge, SectionTitle, Stat, Modal, Input, Select, ConfirmDialog } from '@/components/ui';
 import { DynamicSelect } from '@/components/DynamicSelect';
 import { DataTable } from '@/components/DataTable';
@@ -32,8 +32,10 @@ export function FinanceModule() {
   const { data, remove } = useStore();
   const { isAdmin, canView, canEdit } = useAuth();
   const [tab, setTab] = useState<Tab>('ledger');
-  const [modal, setModal] = useState<null | { kind: 'ledger' | 'voucher' | 'expense' | 'development'; edit?: LedgerEntry | Voucher | Expense | FarmDevelopment }>(null);
+  const [modal, setModal] = useState<null | { kind: 'ledger' | 'voucher' | 'expense' | 'development' | 'repayment'; edit?: LedgerEntry | Voucher | Expense | FarmDevelopment }>(null);
   const [confirmDelete, setConfirmDelete] = useState<null | { key: keyof typeof data; id: string; name: string }>(null);
+  const [repayModal, setRepayModal] = useState(false);
+  const [repayFilter, setRepayFilter] = useState('');
 
   const allTabs: { key: Tab; label: string }[] = [
     { key: 'ledger', label: 'Ledger Entries' },
@@ -55,6 +57,11 @@ export function FinanceModule() {
   const patolaLoan = ledgerBalance(data, 'Best Seeds - Patola Crop Loan');
   const landContrib = ledgerBalance(data, 'Land Purchase Contribution (Pending)');
   const unresolvedEntries = data.ledger.filter((l) => UNRESOLVED_SHOP_CREDIT_KINDS.includes(l.kind));
+  const repayments = useMemo(() => repaymentHistory(data), [data]);
+  const scRepaid = shopCreditRepaidTotal(data);
+  const bankRepaid = totalRepaid(data, 'Bank Loan');
+  const patolaRepaid = totalRepaid(data, 'Best Seeds - Patola Crop Loan');
+  const filteredRepayments = useMemo(() => repayFilter ? repayments.filter((r) => r.account === repayFilter) : repayments, [repayments, repayFilter]);
 
   const doDelete = () => {
     if (!confirmDelete) return;
@@ -74,10 +81,12 @@ export function FinanceModule() {
     <div className="space-y-6">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Stat label="Owner capital" value={LKR(cap.in)} sub={`Drawings ${LKR(drawings)}`} tone="green" icon={<Wallet size={18} />} />
-        <Stat label="Bank loan outstanding" value={LKR(loan.net)} sub={`Received ${LKR(loan.in)} · Paid ${LKR(loan.out)}`} tone="red" icon={<Landmark size={18} />} />
-        <Stat label="Shop Credit — Materials" value={LKR(sc.materials.net)} sub={`In ${LKR(sc.materials.in)} · Out ${LKR(sc.materials.out)}`} tone="blue" icon={<Store size={18} />} />
-        <Stat label="Shop Credit — Cash Funding" value={LKR(sc.cashFunding.net)} sub={`In ${LKR(sc.cashFunding.in)} · Out ${LKR(sc.cashFunding.out)}`} tone="yellow" icon={<UserCog size={18} />} />
-        <Stat label="Best Seeds — Patola Loan" value={LKR(patolaLoan.net)} sub={`Received ${LKR(patolaLoan.in)} · Repaid ${LKR(patolaLoan.out)}`} tone="blue" icon={<Store size={18} />} />
+        <Stat label="Bank loan outstanding" value={LKR(loan.net)} sub={`Repaid ${LKR(bankRepaid)}`} tone="red" icon={<Landmark size={18} />} />
+        <Stat label="Shop Credit outstanding" value={LKR(sc.combined)} sub={`Repaid ${LKR(scRepaid)}`} tone="yellow" icon={<Store size={18} />} />
+        <Stat label="Shop Credit settled" value={LKR(scRepaid)} sub="Total repaid to date" tone="green" icon={<RotateCcw size={18} />} />
+        <Stat label="Best Seeds — Patola Loan" value={LKR(patolaLoan.net)} sub={`Repaid ${LKR(patolaRepaid)}`} tone="blue" icon={<Store size={18} />} />
+        <Stat label="Bank Loan repaid" value={LKR(bankRepaid)} sub="Total principal repaid" tone="green" icon={<RotateCcw size={18} />} />
+        <Stat label="Patola loan repaid" value={LKR(patolaRepaid)} sub="Total principal repaid" tone="green" icon={<RotateCcw size={18} />} />
         <Stat label="Land Purchase Contribution" value={LKR(landContrib.net)} sub="Pending treatment" tone="neutral" icon={<Wallet size={18} />} />
       </div>
 
@@ -111,6 +120,10 @@ export function FinanceModule() {
           </div>
         </Card>
       )}
+
+      <div className="flex justify-end">
+        {tabCanEdit && <Button icon={<RotateCcw size={15} />} onClick={() => setRepayModal(true)}>Record Loan Repayment / Shop Credit Settlement</Button>}
+      </div>
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {LEDGER_KINDS.map((k) => {
@@ -149,6 +162,34 @@ export function FinanceModule() {
             </span>
           )}
         </div>
+      </Card>
+
+      {/* Repayment History */}
+      <Card className="p-5">
+        <SectionTitle title="Repayment & Settlement History" subtitle="Recorded principal repayments against loans and Shop Credit" icon={<History size={18} />}
+          action={<div className="flex gap-2 items-center">
+            <select value={repayFilter} onChange={(e) => setRepayFilter(e.target.value)} className="px-2 py-1.5 rounded-lg border border-neutral-300 text-sm bg-white">
+              <option value="">All accounts</option>
+              {REPAYABLE_ACCOUNTS.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+            <Button size="sm" variant="outline" icon={<Download size={14} />} onClick={() => exportCSV('repayments.csv', filteredRepayments as unknown as Record<string, unknown>[])}>Export</Button>
+          </div>} />
+        {filteredRepayments.length === 0 ? (
+          <div className="py-8 text-center text-sm text-neutral-400">No repayments recorded yet. Outstanding balances are shown at their full principal amounts.</div>
+        ) : (
+          <DataTable
+            rows={filteredRepayments}
+            canEdit={false}
+            columns={[
+              { key: 'date', header: 'Date', render: (r) => fmtDate(r.date) },
+              { key: 'account', header: 'Account', render: (r) => <Badge tone="blue">{r.account}</Badge> },
+              { key: 'amount', header: 'Amount', align: 'right', render: (r) => <span className="font-700 text-error-700">{LKR(r.amount)}</span> },
+              { key: 'method', header: 'Method', render: (r) => r.paymentMethod || '—' },
+              { key: 'ref', header: 'Reference', render: (r) => <span className="font-mono text-xs text-neutral-500">{r.reference || '—'}</span> },
+              { key: 'desc', header: 'Description', render: (r) => r.description },
+            ]}
+          />
+        )}
       </Card>
 
       <TabBar
@@ -266,6 +307,8 @@ export function FinanceModule() {
         : modal.kind === 'expense' ? <ExpenseModal edit={modal.edit as Expense | undefined} onClose={() => setModal(null)} />
         : <DevelopmentModal edit={modal.edit as FarmDevelopment | undefined} onClose={() => setModal(null)} />
       )}
+
+      {repayModal && <RepaymentModal onClose={() => setRepayModal(false)} />}
 
       <ConfirmDialog
         open={!!confirmDelete}
@@ -521,6 +564,111 @@ function DevelopmentModal({ edit, onClose }: { edit?: FarmDevelopment; onClose: 
         title="Save this entry?"
         message="Are you sure you want to save this development cost?"
         confirmLabel="Confirm"
+        cancelLabel="Cancel"
+      />
+    </Modal>
+  );
+}
+
+function RepaymentModal({ onClose }: { onClose: () => void }) {
+  const { data, save, update, nextVoucherNo } = useStore();
+  const { toast } = useToast();
+  const [account, setAccount] = useState<RepayableAccount>(REPAYABLE_ACCOUNTS[0]);
+  const [date, setDate] = useState(todayISO());
+  const [amount, setAmount] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Cheque' | 'Bank Transfer'>('Cash');
+  const [reference, setReference] = useState('');
+  const [chequeNo, setChequeNo] = useState('');
+  const [description, setDescription] = useState('');
+  const [errors, setErrors] = useState<Record<string, boolean>>({});
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const outstanding = repayableBalance(data, account);
+
+  const validate = (): boolean => {
+    const e: Record<string, boolean> = {};
+    if (!date) e.date = true;
+    if (!amount || amount <= 0) e.amount = true;
+    if (amount > outstanding) { e.amount = true; toast(`Repayment cannot exceed outstanding balance of ${LKR(outstanding)}`, 'error'); }
+    if (paymentMethod === 'Cheque' && !chequeNo.trim()) e.chequeNo = true;
+    setErrors(e);
+    if (Object.keys(e).length) {
+      if (!e.amount || amount <= outstanding) toast(`Please fix: ${Object.keys(e).join(', ')}`, 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const doSave = () => {
+    if (submitting) return;
+    setSubmitting(true);
+    const ledgerId = newId('le');
+    const ledgerEntry: LedgerEntry = {
+      id: ledgerId,
+      date,
+      kind: account,
+      direction: 'Out',
+      description: description || `Repayment — ${account}`,
+      amount,
+      reference: reference || undefined,
+    };
+    const voucher: Voucher = {
+      id: newId('vo'),
+      voucherNo: nextVoucherNo(),
+      date,
+      kind: 'Loan Settlement',
+      party: account,
+      description: description || `Repayment — ${account}`,
+      amount,
+      reference: ledgerId,
+      paymentMethod,
+      chequeNo: paymentMethod === 'Cheque' ? chequeNo : undefined,
+    };
+    save('ledger', ledgerEntry, 'Repayment recorded');
+    update('vouchers', [voucher, ...data.vouchers]);
+    upsertRow('vouchers', voucher as never).catch(() => {});
+    setConfirmSave(false);
+    setSubmitting(false);
+    onClose();
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Record Loan Repayment / Shop Credit Settlement" size="lg" footer={<>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => { if (validate()) setConfirmSave(true); }} disabled={submitting}>Save Repayment</Button>
+    </>}>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Select label="Account to repay *" value={account} onChange={(e) => setAccount(e.target.value as RepayableAccount)}>
+          {REPAYABLE_ACCOUNTS.map((a) => <option key={a} value={a}>{a}</option>)}
+        </Select>
+        <div className="flex flex-col justify-end">
+          <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
+            <div className="text-xs text-neutral-500">Outstanding balance before payment</div>
+            <div className="font-display text-lg font-800 text-neutral-900 mt-0.5">{LKR(outstanding)}</div>
+          </div>
+        </div>
+        <Input label="Payment date *" type="date" value={date} error={errors.date} onChange={(e) => setDate(e.target.value)} />
+        <Input label="Repayment amount (Rs.) *" type="number" value={amount} error={errors.amount} onChange={(e) => setAmount(+e.target.value)} />
+        <Select label="Payment method" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Cheque' | 'Bank Transfer')}>
+          <option value="Cash">Cash</option>
+          <option value="Cheque">Cheque</option>
+          <option value="Bank Transfer">Bank Transfer</option>
+        </Select>
+        <Input label="Cheque No." value={chequeNo} error={errors.chequeNo} onChange={(e) => setChequeNo(e.target.value)} disabled={paymentMethod !== 'Cheque'} />
+        <Input label="Reference / receipt no." value={reference} onChange={(e) => setReference(e.target.value)} />
+        <div className="sm:col-span-2"><Input label="Description / notes" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Monthly installment, partial settlement" /></div>
+      </div>
+      <div className="mt-3 p-3 rounded-xl bg-accent-50 text-sm text-accent-800">
+        After this payment, outstanding balance will be: <strong>{LKR(Math.max(0, outstanding - (amount > 0 ? amount : 0)))}</strong>
+      </div>
+      <ConfirmDialog
+        open={confirmSave}
+        onClose={() => setConfirmSave(false)}
+        onConfirm={doSave}
+        title="Confirm repayment"
+        message={`Record a ${LKR(amount)} repayment against ${account}? Outstanding after payment: ${LKR(Math.max(0, outstanding - amount))}`}
+        confirmLabel="Confirm & Save"
         cancelLabel="Cancel"
       />
     </Modal>

@@ -379,6 +379,63 @@ export function ledgerBalance(data: AppData, kind: string): { in: number; out: n
   return { in: ins, out: outs, net: ins - outs };
 }
 
+// ─── Loan repayment / settlement helpers ───
+
+export const REPAYABLE_ACCOUNTS = [
+  'Shop Credit - Cash Funding',
+  'Shop Credit - Materials',
+  'Best Seeds - Patola Crop Loan',
+  'Bank Loan',
+] as const;
+
+export type RepayableAccount = (typeof REPAYABLE_ACCOUNTS)[number];
+
+export function repayableBalance(data: AppData, account: string): number {
+  return ledgerBalance(data, account).net;
+}
+
+export interface RepaymentRecord {
+  id: string;
+  date: string;
+  account: string;
+  amount: number;
+  description: string;
+  reference: string;
+  paymentMethod?: string;
+  chequeNo?: string;
+  voucherNo?: string;
+}
+
+export function repaymentHistory(data: AppData): RepaymentRecord[] {
+  return data.ledger
+    .filter((l) => (REPAYABLE_ACCOUNTS as readonly string[]).includes(l.kind) && l.direction === 'Out')
+    .map((l) => {
+      const v = data.vouchers.find((v) => v.reference === l.id || v.party === l.kind);
+      return {
+        id: l.id,
+        date: l.date,
+        account: l.kind,
+        amount: l.amount,
+        description: l.description,
+        reference: l.reference || '',
+        paymentMethod: v?.paymentMethod,
+        chequeNo: v?.chequeNo,
+        voucherNo: v?.voucherNo,
+      };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function totalRepaid(data: AppData, account: string): number {
+  return data.ledger
+    .filter((l) => l.kind === account && l.direction === 'Out')
+    .reduce((s, l) => s + l.amount, 0);
+}
+
+export function shopCreditRepaidTotal(data: AppData): number {
+  return totalRepaid(data, 'Shop Credit - Cash Funding') + totalRepaid(data, 'Shop Credit - Materials');
+}
+
 // ─── Shop Credit sub-account balances ───
 // Shop Credit is split into Materials (agri inputs) and Cash Funding (operational cash).
 // Historical entries with the original "Shop Credit" kind and the custom "Agri Inpurt by shop lone"
