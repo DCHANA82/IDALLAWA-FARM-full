@@ -34,6 +34,15 @@ export interface Crop {
   perennialStatus?: PerennialStatus;
 }
 
+export const CROP_EXPENSE_FUNDING_SOURCES = [
+  'Shop Credit - Materials',
+  'Shop Credit - Cash Funding',
+  'Owner Funding',
+  'Farm Cash / Farm Income',
+  'Unclassified',
+] as const;
+export type CropExpenseFundingSource = (typeof CROP_EXPENSE_FUNDING_SOURCES)[number];
+
 export interface CropExpense {
   id: string;
   cropId: string;
@@ -42,6 +51,7 @@ export interface CropExpense {
   description: string;
   amount: number;
   reference?: string;      // links to source record (e.g. LABOR-<attendanceId>)
+  fundingSource?: CropExpenseFundingSource;  // absent on legacy rows; treated as Unclassified
 }
 
 export interface CropHarvest {

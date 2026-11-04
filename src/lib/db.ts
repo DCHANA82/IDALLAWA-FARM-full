@@ -28,10 +28,10 @@ function fromCrop(c: Crop): Record<string, unknown> {
 }
 
 function toCropExpense(r: Record<string, unknown>): CropExpense {
-  return { id: r.id as string, cropId: r.crop_id as string, date: r.date as string, category: r.category as string, description: r.description as string, amount: Number(r.amount), reference: (r.reference as string) || undefined };
+  return { id: r.id as string, cropId: r.crop_id as string, date: r.date as string, category: r.category as string, description: r.description as string, amount: Number(r.amount), reference: (r.reference as string) || undefined, fundingSource: (r.funding_source as CropExpense['fundingSource']) || 'Unclassified' };
 }
 function fromCropExpense(e: CropExpense): Record<string, unknown> {
-  return { id: e.id, crop_id: e.cropId, date: e.date, category: e.category, description: e.description, amount: e.amount, reference: e.reference || null };
+  return { id: e.id, crop_id: e.cropId, date: e.date, category: e.category, description: e.description, amount: e.amount, reference: e.reference || null, funding_source: e.fundingSource || 'Unclassified' };
 }
 
 function toCropHarvest(r: Record<string, unknown>): CropHarvest {

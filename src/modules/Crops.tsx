@@ -10,7 +10,7 @@ import { DataTable, StatusBadge } from '@/components/DataTable';
 import { TabBar } from '@/components/TabBar';
 import { exportCSV } from '@/lib/export';
 import { useToast } from '@/components/toast';
-import type { Crop, CropExpense, CropHarvest, PerennialStatus } from '@/lib/types';
+import { CROP_EXPENSE_FUNDING_SOURCES, type Crop, type CropExpense, type CropExpenseFundingSource, type CropHarvest, type PerennialStatus } from '@/lib/types';
 
 type Tab = 'crops' | 'expenses' | 'harvests' | 'pnl';
 
@@ -24,6 +24,7 @@ export function CropsModule() {
   const [cropPlotFilter, setCropPlotFilter] = useState<string>('All');
   const [expenseCropFilter, setExpenseCropFilter] = useState<string>('All');
   const [expenseCatFilter, setExpenseCatFilter] = useState<string>('All');
+  const [expenseFundingFilter, setExpenseFundingFilter] = useState<string>('All');
   const [harvestCropFilter, setHarvestCropFilter] = useState<string>('All');
 
   const cropNames = Array.from(new Set(data.crops.map((c) => c.name))).sort();
@@ -31,7 +32,8 @@ export function CropsModule() {
   const filteredCrops = cropPlotFilter === 'All' ? data.crops : data.crops.filter((c) => c.name === cropPlotFilter);
   const filteredCropExpenses = data.cropExpenses.filter((e) =>
     (expenseCropFilter === 'All' || e.cropId === expenseCropFilter) &&
-    (expenseCatFilter === 'All' || e.category === expenseCatFilter)
+    (expenseCatFilter === 'All' || e.category === expenseCatFilter) &&
+    (expenseFundingFilter === 'All' || (e.fundingSource || 'Unclassified') === expenseFundingFilter)
   );
   const filteredHarvests = harvestCropFilter === 'All' ? data.cropHarvests : data.cropHarvests.filter((h) => h.cropId === harvestCropFilter);
 
@@ -110,6 +112,10 @@ export function CropsModule() {
               <option value="All">All Categories</option>
               {expenseCategories.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
             </Select>
+            <Select label="Funding Source" value={expenseFundingFilter} onChange={(e) => setExpenseFundingFilter(e.target.value)} className="w-56">
+              <option value="All">All Funding Sources</option>
+              {CROP_EXPENSE_FUNDING_SOURCES.map((src) => <option key={src} value={src}>{src}</option>)}
+            </Select>
           </div>
           <DataTable
             rows={filteredCropExpenses}
@@ -121,6 +127,7 @@ export function CropsModule() {
               { key: 'date', header: 'Date', render: (e) => fmtDate(e.date) },
               { key: 'crop', header: 'Crop', render: (e) => { const c = data.crops.find((x) => x.id === e.cropId); return c ? `${c.name} · ${c.plot}` : e.cropId; } },
               { key: 'cat', header: 'Category', render: (e) => <Badge tone="gray">{e.category}</Badge> },
+              { key: 'funding', header: 'Funding Source', render: (e) => <Badge tone={(e.fundingSource || 'Unclassified') === 'Unclassified' ? 'yellow' : 'blue'}>{e.fundingSource || 'Unclassified'}</Badge> },
               { key: 'desc', header: 'Description', render: (e) => e.description },
               { key: 'amount', header: 'Amount', align: 'right', render: (e) => <span className="font-700">{LKR(e.amount)}</span> },
             ]}
@@ -304,7 +311,7 @@ function CropModal({ edit, onClose }: { edit?: Crop; onClose: () => void }) {
 function ExpenseModal({ edit, onClose }: { edit?: CropExpense; onClose: () => void }) {
   const { data, save, update, nextVoucherNo } = useStore();
   const { toast } = useToast();
-  const [f, setF] = useState<CropExpense>(edit || { id: newId('ce'), cropId: data.crops[0]?.id || '', date: todayISO(), category: '', description: '', amount: 0 });
+  const [f, setF] = useState<CropExpense>(edit ? { ...edit, fundingSource: edit.fundingSource || 'Unclassified' } : { id: newId('ce'), cropId: data.crops[0]?.id || '', date: todayISO(), category: '', description: '', amount: 0, fundingSource: 'Unclassified' });
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const [confirmSave, setConfirmSave] = useState(false);
 
@@ -315,6 +322,7 @@ function ExpenseModal({ edit, onClose }: { edit?: CropExpense; onClose: () => vo
     if (!f.category.trim()) e.category = true;
     if (!f.description.trim()) e.description = true;
     if (!f.amount || f.amount <= 0) e.amount = true;
+    if (!CROP_EXPENSE_FUNDING_SOURCES.includes(f.fundingSource as CropExpenseFundingSource)) e.fundingSource = true;
     setErrors(e);
     if (Object.keys(e).length) {
       toast(`Please fill in all required fields: ${Object.keys(e).map(k => k.charAt(0).toUpperCase() + k.slice(1)).join(', ')}`, 'error');
@@ -346,6 +354,9 @@ function ExpenseModal({ edit, onClose }: { edit?: CropExpense; onClose: () => vo
         <Input label="Date *" type="date" value={f.date} error={errors.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         <DynamicSelect label="Category *" moduleName="crop_expense" value={f.category} onChange={(v) => setF({ ...f, category: v })} placeholder="Select or add category" />
         <Input label="Amount (Rs.) *" type="number" value={f.amount} error={errors.amount} onChange={(e) => setF({ ...f, amount: +e.target.value })} />
+        <Select label="Funding Source *" value={f.fundingSource} error={errors.fundingSource} onChange={(e) => setF({ ...f, fundingSource: e.target.value as CropExpenseFundingSource })}>
+          {CROP_EXPENSE_FUNDING_SOURCES.map((src) => <option key={src} value={src}>{src}</option>)}
+        </Select>
         <div className="sm:col-span-2"><Input label="Description *" value={f.description} error={errors.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></div>
       </div>
       <ConfirmDialog
