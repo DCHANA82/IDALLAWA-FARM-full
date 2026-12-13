@@ -2,41 +2,49 @@
 
 ## Product intent & audience
 
-- Enterprise web application for **Idallawa Agro Pvt Ltd** (a farm/agribusiness), single-organization internal use, owner-operated, multi-device.
+- Enterprise web application for **Idallawa Agro Pvt Ltd** (farm/agribusiness), single-organization internal use, owner-operated, multi-device.
 - Modules: Nursery, seasonal crops, labor payroll, financial accounting, AI assistant.
-- Ongoing B2 series: data-integrity fixes phased (Phase 1 done; attendance sync and B3/B4 explicitly deferred pending owner go-ahead).
+- Ongoing financial voucher & billing audit (read-only); owner requests work in scoped batches with approval gates.
 
 ## Brand personality & voice
 
 - Professional, enterprise-grade but approachable; production-worthy (per `.bolt/prompt`).
-- Audit/fix reports: precise, accounting-aware; always confirm scope boundaries and stop for owner approval before further changes.
+- Audit/fix reports: precise, accounting-aware, tables with exact IDs/amounts/dates; always confirm scope boundaries and stop for owner approval before edits.
 
 ## Visual design & UX direction
 
 - Stack: Vite + React + JSX, Tailwind CSS, lucide-react icons; `@/` → `src/` alias (per `.bolt/prompt`).
-- Patterns: tabbed modules (Finance, Crops, Nursery, Labor, Reports, Dashboard), DataTables, modal forms (ExpenseModal, LedgerModal, AttendanceModal, HarvestModal), Dashboard summary cards; upcoming Finance Funding tab (monthly + bulk entry, subtotals/confirm, funding summary cards), repayment allocation in HarvestModal.
-- Prefer clear financial tables with subtotals, validation feedback, confirm-before-save flows, reconciliation tables (root cause → recommendation → test cases). Avoid cookie-cutter layouts.
-- User-visible success/error feedback on sync operations ("Voucher synchronized" toast; explicit error prompting re-save to retry).
+- Patterns: tabbed modules (Finance, Crops, Nursery, Labor, Reports, Dashboard), DataTables, modal forms (ExpenseModal, LedgerModal, AttendanceModal, HarvestModal), Dashboard summary cards.
+- Prefer reconciliation tables (finding → root cause → recommendation), validation feedback, confirm-before-save flows, subtotaled financial tables. Avoid cookie-cutter layouts.
+- User-visible success/error feedback on sync ops ("Voucher synchronized" toast; re-save to retry errors).
 
 ## Decisions, constraints & rationale
 
 - **Read-only discipline** for audits: findings await owner approval before edits.
-- Ledger has 7 historical entries (Shop Credit ~LKR 640,210; Owner Equity Return ~LKR 2,702,180; Bank Loan LKR 5,000,000). Do NOT create opening-balance entries; proposed `is_opening` flag is labeling only.
+- Ledger has 8 entries (In 9,372,181.25; Out 125,000). Do NOT create opening-balance entries; `is_opening` flag proposal is labeling only.
 - Funding entries write to `ledger_entries` only, never vouchers/expenses (LedgerModal creates a voucher — don't reuse for funding). New `LedgerKind` `'Owner Funding'` distinct from `'Owner Equity Return'`.
-- Repayments = `direction='Out'` ledger entries; must not reduce revenue/P&L; `ledgerBalance()` handles In/Out netting.
-- Multi-device consistency via Supabase; `loadAllData()` refreshes on load. Store `save` toasts failures and uses idempotent upserts (safe retries).
-- **Expense ↔ voucher relationship**: linked by reference strings (`LABOR-{attendanceId}` or `f.description` on manual expenses), not stable IDs; expenses may have blank references — match on date + worker + amount + crop as fallback.
-- **B2 Phase 1 (implemented)**: in `Crops.tsx` `ExpenseModal.doSave()`, editing an expense now updates its linked voucher in place (date, amount, category/crop description, reference). Sync runs only when exactly one voucher matches the reference; ambiguous matches left untouched. Failed voucher sync shows visible error; retry via re-save creates no duplicates (idempotent upsert). Voucher IDs/numbers preserved. No migration needed.
-- **Historical protection (owner-mandated)**: never touch the 4 Sept 17, 2026 records (PV-2026-036–039, blank references), the 6 reconciled October vouchers (PV-077/078/079/081/084/085); no bulk backfill of blank references; no historical migrations.
-- Remaining known gaps: deleting an expense still orphans its voucher; attendance sync (AttendanceModal delete-recreate with silent `.catch`) not yet fixed — original cause of orphaned vouchers (~10 historical failures; true unreconciled LKR 18,000).
-- Pending approvals: attendance sync fix; backfill 4 blank Sept references; recast 4 Sept "seed paddy preparation" expenses from plot `මායිවෙල පලුගොල්ල නඹඩවෙල` to බිත්තර වී වගාව 2026.
+- Repayments = `direction='Out'` ledger entries; must not reduce revenue/P&L; `ledgerBalance()` nets In/Out.
+- Multi-device via Supabase; `loadAllData()` refreshes. Store `save` uses idempotent upserts; failures surface in toasts.
+- **Expense ↔ voucher link** is by reference string (`LABOR-{attendanceId}` or `f.description` for manual expenses), not stable IDs; blank references matched via date+worker+amount+crop fallback.
+- **B2 Phase 1 (done)**: editing a crop expense updates its linked voucher in place; sync only on unique reference match; idempotent; voucher IDs/numbers preserved.
+- **Historical protection (owner-mandated)**: never touch the 4 Sept 17 records (PV-2026-036–039 + their expenses, blank references) or the 6 reconciled October vouchers (PV-077/078/079/081/084/085 — all verified 1:1 with attendance); no bulk backfill, no migrations.
+- **Voucher numbering flaw**: `nextVoucherNo()` in `src/lib/store.tsx` uses `vouchers.length + 1`; deletions re-issue numbers → 35 duplicate numbers (259 vouchers, 220 distinct). Cosmetic only — no duplicate transactions. No unique constraint on `vouchers.voucher_no`.
+- **Audit findings (awaiting owner decision)**:
+  - Confirmed duplicate pair: attendance `at_mvosig0d0ph4p` (2026-10-24, MAHINDA) produced expenses `ce_mvxqnrn5iq3rg`/`ce_mvxr5xlvf8ppo` and vouchers PV-2026-194/PV-2026-202 — LKR 3,000 double-counted in P&L. Likely half-failed attendance delete-recreate.
+  - PV-2026-012 vs PV-2026-030 (both LKR 523,791.25, "Agri Inpurt by shop lone"): PV-012 matches ledger entry `le_mt86ph5vkvkdk`; PV-030 has no ledger twin → likely same liability vouched twice, not two purchases. Owner to confirm.
+  - 10 manual crop expenses lack vouchers (4 are the protected Sept 17 group; 6 genuine gaps).
+  - All 3 overhead expenses lack vouchers (`ex_mv4yg3z5ynqsx`, `ex_mw7lqf94mhq05`, `ex_mwhlb6zf0n0r5`); PV-2026-241 is a possible match for the last. Root cause: Finance overhead `ExpenseModal.doSave()` creates voucher only at creation, never on edit — same gap Phase 1 fixed for crop expenses.
+  - Deleting an expense still orphans its voucher; attendance sync (AttendanceModal delete-recreate with silent `.catch`) not yet fixed.
+  - Label mismatch: ledger entry "Land Purchase Contribution" vouched as "Owner Equity Return" (PV-2026-033).
+- **Proposed phased plan (not started)**: Phase 2 = overhead ExpenseModal edit-sync; Phase 3 = AttendanceModal targeted upserts (fix root cause before cleaning); Phase 4 = max/sequence-based `nextVoucherNo()` + unique constraint (no renumbering of existing); Phase 5 = owner-decided cleanup (MAHINDA pair, PV-2026-030, backfill 6 missing vouchers). Phase 3 before 5.
 
 ## Open questions & assumptions
 
-- Classification of 3 custom-kind entries ("Agri Inpurt by shop lone" LKR 523,791.25; "best seeds co pvt ltd" LKR 500,000; "Assets ddisposal account" LKR 6,000).
+- Classification of custom-kind entries ("best seeds co pvt ltd" LKR 500,000; "Assets ddisposal account" LKR 6,000).
 - "Owner Equity Return": recast as "Owner Funding" (liability) or "Owner Capital" (equity)?
-- Do Bank Loan repayments exist, or still zero? Can repayments come from manual cash entries, not only harvest/sales?
-- Should the 7 historical entries be tagged `is_opening`?
-- Excel import for funding via existing `src/lib/import.ts` pattern — assumed feasible, not implemented.
-- Awaiting owner go-ahead for Phase 2 (Labor Attendance synchronization) and subsequent B3/B4 phases.
-- Phase 1 logic verified by code re-read only; runtime click-through testing of expense-edit sync still pending owner confirmation in-app.
+- Do Bank Loan repayments exist beyond the LKR 125,000 Patola settlement (PV-2026-213)? Can repayments come from manual cash entries?
+- Should the 8 historical ledger entries be tagged `is_opening`?
+- Is PV-2026-030 a second real purchase or re-vouching of the 523,791.25 shop-credit liability?
+- Which MAHINDA duplicate pair member to remove (owner decision).
+- Excel import for funding via existing `src/lib/import.ts` — assumed feasible, not implemented.
+- Awaiting owner approval to start Phase 2 (overhead sync) and subsequent phases; Phase 1 runtime click-through testing still pending in-app confirmation.
