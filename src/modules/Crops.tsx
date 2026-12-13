@@ -338,6 +338,27 @@ function ExpenseModal({ edit, onClose }: { edit?: CropExpense; onClose: () => vo
       const v = { id: newId('vo'), voucherNo: nextVoucherNo(), date: f.date, kind: 'Payment' as const, party: 'Crop input supplier', description: `${f.category} — ${crop?.name || ''}`, amount: f.amount, reference: f.description };
       update('vouchers', [v, ...data.vouchers]);
       upsertRow('vouchers', v as never).catch(() => {});
+    } else {
+      // Sync the linked Payment voucher in place. Labor-linked expenses carry a
+      // stable LABOR-<attendanceId> reference; manual ones use the description
+      // as reference (set at creation). Only update on a single unambiguous match.
+      const originalRef = edit.reference ?? edit.description;
+      const candidates = originalRef ? data.vouchers.filter((v) => v.kind === 'Payment' && v.reference === originalRef) : [];
+      if (candidates.length === 1) {
+        const crop = data.crops.find((c) => c.id === f.cropId);
+        const linked = candidates[0];
+        const updated = {
+          ...linked,
+          date: f.date,
+          amount: f.amount,
+          description: `${f.category} — ${crop?.name || ''}`,
+          reference: edit.reference ?? f.description,
+        };
+        update('vouchers', data.vouchers.map((v) => (v.id === linked.id ? updated : v)));
+        upsertRow('vouchers', updated as never)
+          .then(() => toast(`Voucher ${linked.voucherNo} synchronized`, 'success'))
+          .catch((err) => toast(`Expense saved, but voucher ${linked.voucherNo} could not be synchronized: ${err.message || 'Unknown error'}. Please re-save this expense to retry.`, 'error'));
+      }
     }
     setConfirmSave(false);
     onClose();
