@@ -474,6 +474,22 @@ function ExpenseModal({ edit, onClose }: { edit?: Expense; onClose: () => void }
       const v = { id: newId('vo'), voucherNo: nextVoucherNo(), date: f.date, kind: 'Payment' as const, party: f.category, description: f.description, amount: f.amount, reference: f.reference };
       update('vouchers', [v, ...data.vouchers]);
       upsertRow('vouchers', v as never).catch(() => {});
+    } else {
+      // Sync the linked Payment voucher in place. At creation the voucher's
+      // reference is the expense's Reference field, so that is the match key.
+      // Only update on a single unambiguous match; never auto-create on edit.
+      const originalRef = edit.reference;
+      const candidates = originalRef ? data.vouchers.filter((v) => v.kind === 'Payment' && v.reference === originalRef) : [];
+      if (candidates.length === 1) {
+        const linked = candidates[0];
+        const updated = { ...linked, date: f.date, amount: f.amount, description: f.description, reference: f.reference };
+        update('vouchers', data.vouchers.map((v) => (v.id === linked.id ? updated : v)));
+        upsertRow('vouchers', updated as never)
+          .then(() => toast(`Voucher ${linked.voucherNo} synchronized`, 'success'))
+          .catch((err) => toast(`Expense saved, but voucher ${linked.voucherNo} could not be synchronized: ${err.message || 'Unknown error'}. Please re-save this expense to retry.`, 'error'));
+      } else if (candidates.length > 1) {
+        toast(`Warning: ${candidates.length} vouchers match the reference "${originalRef}". No voucher was modified. Please review the Vouchers tab.`, 'error');
+      }
     }
     setConfirmSave(false);
     onClose();
